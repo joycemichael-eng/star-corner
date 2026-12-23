@@ -10,7 +10,7 @@
     *{box-sizing:border-box} [hidden]{display:none!important}
     body{margin:0;background:#1d1510;font-family:Optima,Candara,"Gill Sans","Noto Sans",sans-serif;color:#f7ead4}
     #title{max-width:calc(100% - 150px);position:fixed;z-index:9;top:calc(12px + env(safe-area-inset-top));left:calc(16px + env(safe-area-inset-left));text-shadow:0 1px 6px #000a;pointer-events:none}
-    #title h1{margin:0;font-size:1.25rem;font-weight:600} #status{display:block;margin-top:2px;font-size:.95rem;min-height:1.3em}
+    #title h1{margin:0;font-size:1.2rem;font-weight:600} body:not(.vr) #title{background:#241912c0;padding:7px 13px;border-radius:4px} #status{display:block;margin-top:2px;font-size:.95rem;min-height:1.3em}
     #vr{position:fixed;z-index:9;top:calc(12px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));display:flex;gap:8px}
     #design{position:fixed;z-index:9;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#241912e0}
     .group{display:flex;gap:4px}
@@ -20,7 +20,11 @@
     button i{width:15px;height:15px;border-radius:50%;border:1px solid #0005}
     #enter{background:#a8432b;border-color:#dd8a63;font-weight:600;padding:0 20px}
     /* small screens: one row that slides sideways */
-    @media (max-width:1180px),(max-height:520px){#design{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;gap:14px;padding-left:calc(16px + env(safe-area-inset-left))}}
+    @media (max-width:1180px),(max-height:520px){button{min-height:40px} #design{padding-top:7px;padding-bottom:calc(7px + env(safe-area-inset-bottom));flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;gap:14px;padding-left:calc(16px + env(safe-area-inset-left))}}
+    .hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none} .a-canvas{touch-action:none}
+    #pad{display:none;position:fixed;z-index:9;left:calc(14px + env(safe-area-inset-left));bottom:calc(74px + env(safe-area-inset-bottom));grid-template-columns:repeat(3,50px);gap:5px}
+    #pad button{height:46px;padding:0;justify-content:center;font-size:1.15rem;background:#3a2a1fd9} #pad button:first-child{grid-column:2} #pad button:nth-child(2){grid-column:1}
+    @media (any-pointer:coarse){#pad{display:grid}} body.vr #pad,#design[hidden]~#pad{display:none}
     #menu{position:fixed;z-index:9;right:12px;bottom:calc(10px + env(safe-area-inset-bottom))}
     /* phone VR: only two small buttons in the middle, and a line between the eyes */
     #line{position:fixed;z-index:8;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#000}
@@ -85,11 +89,20 @@
   AFRAME.registerComponent('paint',{
     dependencies:['geometry','material'],
     schema:{art:{default:''},x:{default:1},y:{default:1}},
-    init:function(){var me=this;this.el.addEventListener('loaded',function(){me.apply();});},
+    init:function(){var me=this;this.el.addEventListener('loaded',function(){me.apply();});
+      this.el.addEventListener('componentchanged',function(e){if(e.detail.name==='material')me.apply();});},
     update:function(){var T=AFRAME.THREE,k=this.data.art+this.data.x+'/'+this.data.y,t=READY[k];if(t){this.texture=t;this.apply();return;}
       t=READY[k]=new T.CanvasTexture(ART[this.data.art]());t.colorSpace=T.SRGBColorSpace;if(this.data.x!==1||this.data.y!==1){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(this.data.x,this.data.y);}t.anisotropy=8;this.texture=t;this.apply();},
     apply:function(){var m=this.el.getObject3D('mesh');if(m&&m.material&&this.texture){m.material.map=this.texture;m.material.needsUpdate=true;}}
   });
+  /* walk: moves the visitor while an arrow button (or the screen in VR) is held */
+  var STEP={forward:0,side:0};
+  AFRAME.registerComponent('walk',{tick:function(time,dt){
+    if(!STEP.forward&&!STEP.side)return;
+    var T=AFRAME.THREE,o=this.el.object3D,f=new T.Vector3(0,0,-1).applyQuaternion(o.quaternion),a=Math.atan2(-f.x,-f.z),d=1.3*Math.min(dt||16,60)/1000;   // 1.3 m per second, normal walking
+    o.position.x+=(-Math.sin(a)*STEP.forward+Math.cos(a)*STEP.side)*d;
+    o.position.z+=(-Math.cos(a)*STEP.forward-Math.sin(a)*STEP.side)*d;
+  }});
   /* stay-inside: the visitor cannot walk through the walls */
   AFRAME.registerComponent('stay-inside',{tick:function(){var p=this.el.object3D.position;p.x=Math.max(-1.8,Math.min(1.9,p.x));p.z=Math.max(-3.3,Math.min(1.4,p.z));}});
   </script>
@@ -101,8 +114,10 @@
   <div id="vr">
     <button id="enter">Enter VR</button>
     <button id="headset" hidden>VR Headset</button>
+    <button class="hold inVR" data-walk="-1 0" hidden>&#9660; Back</button>
     <button id="reset" hidden>Recenter</button>
     <button id="exit" hidden>Exit VR</button>
+    <button class="hold inVR" data-walk="1 0" hidden>&#9650; Walk</button>
   </div>
   <div id="line" hidden></div>
 
@@ -114,6 +129,7 @@
     <div class="group"><button data-key="day" onclick="light('day')">Day</button><button data-key="evening" onclick="light('evening')">Evening</button></div>
     <div class="group"><button onclick="resetRoom()">Reset</button><button onclick="menu(false)">Hide Menu</button></div>
   </div>
+  <div id="pad"><button class="hold" data-walk="1 0" aria-label="Walk forward">&#9650;</button><button class="hold" data-walk="0 -1" aria-label="Walk left">&#9664;</button><button class="hold" data-walk="-1 0" aria-label="Walk back">&#9660;</button><button class="hold" data-walk="0 1" aria-label="Walk right">&#9654;</button></div>
   <button id="menu" hidden onclick="menu(true)">Show Menu</button>
 
   <a-scene vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" background="color: #CFE0EA" shadow="type: pcfsoft" renderer="antialias: true">
@@ -122,9 +138,9 @@
     <a-entity id="mouse" cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .pick"></a-entity>
 
     <!-- LIGHT -->
-    <a-entity id="ambient" light="type: ambient; color: #FFF3E2; intensity: 2.05"></a-entity>
-    <a-entity id="bounce" light="type: hemisphere; color: #FFFFFF; groundColor: #C79A6B; intensity: 1.15"></a-entity>
-    <a-entity id="sun" position="-5 4 1.2" light="type: directional; color: #FFE2B4; intensity: 3.6; castShadow: true; shadowMapWidth: 2048; shadowMapHeight: 2048; shadowCameraLeft: -5; shadowCameraRight: 5; shadowCameraTop: 5; shadowCameraBottom: -5; shadowCameraNear: 0.5; shadowCameraFar: 14; shadowBias: -0.001"></a-entity>
+    <a-entity id="ambient" light="type: ambient; color: #FFF3E2; intensity: 0.66"></a-entity>
+    <a-entity id="bounce" light="type: hemisphere; color: #FFFFFF; groundColor: #C79A6B; intensity: 0.38"></a-entity>
+    <a-entity id="sun" position="-5 4 1.2" light="type: directional; color: #FFE2B4; intensity: 1.15; castShadow: true; shadowMapWidth: 2048; shadowMapHeight: 2048; shadowCameraLeft: -5; shadowCameraRight: 5; shadowCameraTop: 5; shadowCameraBottom: -5; shadowCameraNear: 0.5; shadowCameraFar: 14; shadowBias: -0.001"></a-entity>
 
     <!-- FLOOR AND CEILING -->
     <a-plane position="0 0 -1.1" rotation="-90 0 0" width="5" height="5.8" roughness="0.9" paint="art: floor; x: 1.6; y: 1.9"></a-plane>
@@ -170,7 +186,7 @@
     <a-box position="-2.3 0.66 -1.42" rotation="0 -20 -16" width="0.1" height="0.34" depth="0.34" color="#2D3A5F" roughness="1"></a-box>
 
     <!-- STAR NICHE: Cassiopeia, from my project "Threads of the Sky" -->
-    <a-plane id="niche" class="plain" position="0 1.33 -3.935" width="1.1" height="1.96" shader="flat" color="#C8C8C8" transparent="true" paint="art: niche"></a-plane>
+    <a-plane id="niche" class="plain" position="0 1.33 -3.935" width="1.1" height="1.96" shader="flat" color="#FFFFFF" transparent="true" paint="art: niche"></a-plane>
     <a-torus position="0 1.76 -3.93" radius="0.575" radius-tubular="0.03" arc="180" segments-tubular="40" color="#C99A4A" roughness="0.5"></a-torus>
     <a-cylinder position="-0.575 1.05 -3.93" radius="0.03" height="1.42" color="#C99A4A" roughness="0.5"></a-cylinder>
     <a-cylinder position="0.575 1.05 -3.93" radius="0.03" height="1.42" color="#C99A4A" roughness="0.5"></a-cylinder>
@@ -178,7 +194,7 @@
     <a-cone position="-0.45 0.46 -3.84" radius-bottom="0.05" radius-top="0.075" height="0.2" color="#B5573A" roughness="1"></a-cone>
     <a-sphere position="0.44 0.45 -3.84" radius="0.1" color="#E0CDAA" roughness="1"></a-sphere>
     <a-cylinder position="0.44 0.56 -3.84" radius="0.03" height="0.09" color="#E0CDAA" roughness="1"></a-cylinder>
-    <a-entity id="nicheLight" position="0 1.7 -3.3" light="type: point; color: #FFB870; intensity: 0; decay: 2"></a-entity>
+    <a-entity id="nicheLight" position="0 1.7 -3.3" light="type: point; color: #FFB870; intensity: 0; distance: 2.6; decay: 2"></a-entity>
 
     <!-- BOOKSHELF -->
     <a-box position="2.43 1.1 -2.45" width="0.02" height="2.2" depth="1.8" color="#5E3A25" roughness="1"></a-box>
@@ -209,7 +225,7 @@
     <a-cylinder position="0 2.76 -1.1" radius="0.006" height="0.3" color="#2A1C13"></a-cylinder>
     <a-sphere position="0 2.38 -1.1" radius="0.25" side="double" transparent="true" roughness="1" paint="art: weave; x: 2"></a-sphere>
     <a-sphere id="bulb" class="plain" position="0 2.38 -1.1" radius="0.07" shader="flat" color="#FFF1D6"></a-sphere>
-    <a-entity id="pendantLight" position="0 2.2 -1.1" light="type: point; color: #FFC98A; intensity: 0; decay: 2"></a-entity>
+    <a-entity id="pendantLight" position="0 2.2 -1.1" light="type: point; color: #FFC98A; intensity: 0; distance: 5; decay: 2"></a-entity>
 
     <!-- DOOR AND PICTURE, behind you -->
     <a-box position="1.3 1.06 1.73" width="0.95" height="2.12" depth="0.05" color="#8B6240" roughness="0.9"></a-box>
@@ -234,7 +250,7 @@
       <a-cylinder position="0 0.8 0" radius="0.013" height="1.55" color="#C99A4A" roughness="0.5"></a-cylinder>
       <a-cone id="shadeDay" position="0 1.62 0" radius-bottom="0.23" radius-top="0.15" height="0.28" open-ended="true" side="double" color="#F0E3C8" roughness="1"></a-cone>
       <a-cone id="shadeNight" class="plain" visible="false" position="0 1.62 0" radius-bottom="0.23" radius-top="0.15" height="0.28" open-ended="true" side="double" shader="flat" color="#FFD59A"></a-cone>
-      <a-entity id="lampLight" position="0 1.5 0.12" light="type: point; color: #FFBE7A; intensity: 0; decay: 2"></a-entity>
+      <a-entity id="lampLight" position="0 1.5 0.12" light="type: point; color: #FFBE7A; intensity: 0; distance: 4.5; decay: 2"></a-entity>
     </a-entity>
 
     <!-- THE ARMCHAIR. All the parts with class chairColor change color together -->
@@ -271,7 +287,7 @@
     </a-entity>
 
     <!-- CAMERA: the visitor's eyes, 1.6 m high. The small ring is used only in VR -->
-    <a-camera id="view" position="0 1.6 0.7" look-controls="magicWindowTrackingEnabled: false" wasd-controls="acceleration: 18" stay-inside>
+    <a-camera id="view" position="0 1.6 1.2" look-controls="magicWindowTrackingEnabled: false" wasd-controls="acceleration: 18" walk stay-inside>
       <a-entity id="gaze" visible="false" position="0 0 -1" geometry="primitive: ring; radiusInner: 0.012; radiusOuter: 0.02" material="color: #FFE9B8; shader: flat"
                 cursor="fuse: true; fuseTimeout: 1600" raycaster="objects: .pick; far: 6; enabled: false"
                 animation__fill="property: scale; startEvents: fusing; from: 1 1 1; to: 0.25 0.25 0.25; dur: 1600; easing: linear"
@@ -305,11 +321,10 @@ function glide(id,to,turn){
 }
 function light(mode){
   const day=mode==='day', set=(id,p,v)=>$(id).setAttribute('light',p,v);
-  set('#ambient','intensity',day?2.05:0.5);     set('#ambient','color',day?'#FFF3E2':'#B4BCE4');
-  set('#bounce','intensity',day?1.15:0.3);      set('#sun','intensity',day?3.6:0.35);  set('#sun','color',day?'#FFE2B4':'#8FA6E6');
-  set('#lampLight','intensity',day?0:4.2);      set('#pendantLight','intensity',day?0:3.2);  set('#nicheLight','intensity',day?0:1.3);
+  set('#ambient','intensity',day?0.66:0.2);     set('#ambient','color',day?'#FFF3E2':'#B4BCE4');
+  set('#bounce','intensity',day?0.38:0.13);      set('#sun','intensity',day?1.15:0.1);  set('#sun','color',day?'#FFE2B4':'#8FA6E6');
+  set('#lampLight','intensity',day?0:1.6);      set('#pendantLight','intensity',day?0:1.05);  set('#nicheLight','intensity',day?0:0.8);
   $('#viewOut').setAttribute('paint','art',day?'viewDay':'viewNight');
-  $('#niche').setAttribute('color',day?'#C8C8C8':'#FFFFFF');
   $('#shadeDay').setAttribute('visible',day);   $('#shadeNight').setAttribute('visible',!day);
   $('#bulb').setAttribute('color',day?'#FFF1D6':'#FFDDA0');
   now.light=mode;mark();freshShadows();
@@ -334,6 +349,17 @@ all('.curtain').forEach(c=>{for(let i=0;i<7;i++)add(c,'a-cylinder',{position:`${
 const DO={red:()=>color('#A8322A'),blue:()=>color('#34508C'),brown:()=>color('#8B5A3C'),beige:()=>wall('#E8DCC8'),green:()=>wall('#8FA58A'),A:()=>moveChair(now.layout==='A'?1.3:-1.3),day:()=>light('day'),evening:()=>light('evening')};
 all('.pick').forEach(e=>e.addEventListener('click',()=>{const f=DO[e.dataset.do];if(f)f();}));
 
+/* walking with the arrow buttons */
+function stop(){STEP.forward=STEP.side=0;}
+all('[data-walk]').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();const w=b.dataset.walk.split(' ');STEP.forward=+w[0];STEP.side=+w[1];});
+  ['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(n=>b.addEventListener(n,stop));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+addEventListener('blur',stop);
+/* after a click, give the keyboard back to the room so W, A, S, D keep working */
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b&&e.detail)b.blur();});
+
 /* ---------- 3. VR ---------- */
 const scene=$('a-scene'), view=$('#view'), enter=$('#enter'), exit=$('#exit'), reset=$('#reset'), headset=$('#headset'), status=$('#status');
 let shadowTimer=0;
@@ -346,7 +372,7 @@ function gaze(on){$('#gaze').setAttribute('visible',on);$('#gaze').setAttribute(
 
 scene.addEventListener('loaded',()=>{
   all('a-scene a-box,a-scene a-cylinder,a-scene a-cone,a-scene a-sphere,a-scene a-torus,a-scene a-plane').forEach(e=>{if(!e.classList.contains('plain'))e.setAttribute('shadow','cast: true; receive: true');});
-  resetRoom();say(matchMedia('(pointer: coarse)').matches?'Drag to look around.':'Drag to look around. Use W, A, S, D to walk.');
+  resetRoom();say(matchMedia('(pointer: coarse)').matches?'Drag to look around. Use the arrows to walk.':'Drag to look around. Use W, A, S, D to walk.');
   const T=AFRAME.THREE, renderer=scene.renderer, stereo=new T.StereoCamera();
   stereo.eyeSep=0.064;                                     // 64 mm, the average distance between two eyes
   stereo.aspect=0.5;                                       // each eye uses half of the screen
@@ -362,7 +388,7 @@ scene.addEventListener('loaded',()=>{
     const angle=screen.orientation?.angle ?? window.orientation ?? 0;
     euler.set(rad(e.beta),rad(e.alpha),-rad(e.gamma),'YXZ');
     raw=new T.Quaternion().setFromEuler(euler).multiply(fix).multiply(q.setFromAxisAngle(z,-rad(angle)));
-    if(offset===null){offset=startYaw-yawOf(raw);clearTimeout(noSensor);controls(false);say('Tracking active. Look at the board on the right wall.',true);}
+    if(offset===null){offset=startYaw-yawOf(raw);clearTimeout(noSensor);controls(false);say('Tracking active. Hold the screen to walk.',true);}
     view.object3D.quaternion.copy(turn.setFromAxisAngle(up,offset)).multiply(raw);
   }
   function controls(on){view.setAttribute('look-controls','enabled',on);view.setAttribute('wasd-controls','enabled',on);}
@@ -390,7 +416,10 @@ scene.addEventListener('loaded',()=>{
     window.addEventListener('deviceorientation',orientation);
     noSensor=setTimeout(()=>{if(active&&offset===null){controls(true);say('No motion sensor here. Split view only: drag to look.');}},3000);
   };
-  function show(vr){document.body.classList.toggle('vr',vr);menu(true);$('#design').hidden=vr;enter.hidden=vr;headset.hidden=vr||!headset.ok;exit.hidden=!vr;reset.hidden=!vr;$('#line').hidden=!vr;}
+  let holding=0;                                           // in VR: keep a finger on the screen to walk where you look
+  addEventListener('pointerdown',e=>{if(active&&!e.target.closest('button'))holding=setTimeout(()=>{STEP.forward=1;},250);});
+  ['pointerup','pointercancel'].forEach(n=>addEventListener(n,()=>{clearTimeout(holding);if(active)stop();}));
+  function show(vr){document.body.classList.toggle('vr',vr);menu(true);$('#design').hidden=vr;enter.hidden=vr;headset.hidden=vr||!headset.ok;exit.hidden=!vr;reset.hidden=!vr;all('.inVR').forEach(b=>b.hidden=!vr);STEP.forward=STEP.side=0;$('#line').hidden=!vr;}
   reset.onclick=()=>{if(raw){offset=-yawOf(raw);say('View recentered',true);}};
   exit.onclick=()=>{
     active=false;clearTimeout(noSensor);window.removeEventListener('deviceorientation',orientation);

@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Star Corner: Interactive VR Room</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+  <style>
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    body{margin:0;background:#1d1510;font-family:Optima,Candara,"Gill Sans","Noto Sans",sans-serif;color:#f7ead4}
+    #title{max-width:calc(100% - 150px);position:fixed;z-index:9;top:calc(12px + env(safe-area-inset-top));left:calc(16px + env(safe-area-inset-left));text-shadow:0 1px 6px #000a;pointer-events:none}
+    #title h1{margin:0;font-size:1.25rem;font-weight:600} #status{display:block;margin-top:2px;font-size:.95rem;min-height:1.3em}
+    #vr{position:fixed;z-index:9;top:calc(12px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));display:flex;gap:8px}
+    #design{position:fixed;z-index:9;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#241912e0}
+    .group{display:flex;gap:4px}
+    button{font:inherit;font-size:.92rem;min-height:44px;padding:0 10px;border-radius:4px;border:1px solid #8a6f55;background:#3a2a1f;color:#f7ead4;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
+    button:hover{background:#4c382a} button:focus-visible{outline:3px solid #ffd98a;outline-offset:2px}
+    button[aria-pressed=true]{background:#f7ead4;color:#2a1d14;border-color:#f7ead4}
+    button i{width:15px;height:15px;border-radius:50%;border:1px solid #0005}
+    #enter{background:#a8432b;border-color:#dd8a63;font-weight:600;padding:0 20px}
+    /* small screens: one row that slides sideways */
+    @media (max-width:1180px),(max-height:520px){#design{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;gap:14px;padding-left:calc(16px + env(safe-area-inset-left))}}
+    #menu{position:fixed;z-index:9;right:12px;bottom:calc(10px + env(safe-area-inset-bottom))}
+    /* phone VR: only two small buttons in the middle, and a line between the eyes */
+    #line{position:fixed;z-index:8;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#000}
+    body.vr #title h1{display:none} body.vr #title{max-width:none;top:auto;bottom:62px;left:0;right:0;text-align:center}
+    body.vr #vr{top:auto;right:auto;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%)}
+    body.vr #status.quiet{opacity:0;transition:opacity 1s}
+  </style>
+
+  <script>
+  /* ------------------------------------------------------------------
+     PATTERNS: every texture in the room is drawn here with code,
+     so the project needs only this one index.html file.
+  ------------------------------------------------------------------ */
+  function rnd(s){return function(){s=(s*16807)%2147483647;return s/2147483647;};}
+  function sheet(w,h,draw){var c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c;}
+  var RED='#a8432b', INDIGO='#2d3a5f', SAND='#e6cfa6', BRASS='#d9a94f', DARK='#241a16';
+  var CASSIOPEIA=[[.20,.30],[.36,.52],[.50,.35],[.66,.58],[.80,.26]];   // the five stars of the W
+
+  function mountains(g,w,h,layers,r){                                    // Sinai mountains, back to front
+    layers.forEach(function(L){var y=h*L[0],x=-20;g.fillStyle=L[2];g.beginPath();g.moveTo(-20,h);
+      while(x<w+60){g.lineTo(x,y-r()*h*L[1]);x+=24+r()*58;}g.lineTo(w+60,h);g.fill();});
+  }
+  var ART={
+    floor:function(){return sheet(1024,1024,function(g,w,h){var r=rnd(7),c=['#a87c52','#9c7048','#b1865b','#95693f','#a57648'];
+      for(var i=0;i<8;i++){var y=-r()*400;while(y<h){var L=260+r()*260;g.fillStyle=c[r()*5|0];g.fillRect(i*128,y,128,L);
+        for(var k=0;k<16;k++){g.fillStyle='rgba(60,32,14,'+r()*.12+')';g.fillRect(i*128+r()*128,y,1+r()*2,L);}
+        g.fillStyle='rgba(40,20,8,.6)';g.fillRect(i*128,y+L-2,128,3);y+=L;}g.fillStyle='rgba(40,20,8,.6)';g.fillRect(i*128,0,3,h);}});},
+    rug:function(){return sheet(1024,680,function(g,w,h){var u=8;g.fillStyle=SAND;g.fillRect(0,0,w,h);
+      function px(x,y,c){g.fillStyle=c;g.fillRect(x*u,y*u,u,u);}
+      g.fillStyle=RED;g.fillRect(28,0,w-56,h);g.fillStyle=SAND;g.fillRect(60,34,w-120,h-68);g.fillStyle=INDIGO;g.fillRect(76,50,w-152,h-100);g.fillStyle=SAND;g.fillRect(88,62,w-176,h-124);
+      function dia(cx,cy,R,a,b){for(var y=-R;y<=R;y++)for(var x=-R;x<=R;x++){var d=Math.abs(x)+Math.abs(y);if(d<=R&&(d>R-4||(d<R-8&&d>R-12)||d<4))px(cx+x,cy+y,(d<R-8&&d>=4)?b:a);}}
+      dia(64,42,30,RED,INDIGO);dia(29,42,17,INDIGO,RED);dia(99,42,17,INDIGO,RED);
+      [[46,17],[82,17],[46,67],[82,67],[17,17],[111,17],[17,67],[111,67]].forEach(function(p){dia(p[0],p[1],7,DARK,RED);});
+      for(var i=0;i<42;i++){g.fillStyle=i%2?SAND:DARK;g.fillRect(32,i*16+4,20,8);g.fillRect(w-52,i*16+4,20,8);}
+      var r=rnd(3);for(i=0;i<9000;i++){g.fillStyle='rgba(40,20,10,'+r()*.12+')';g.fillRect(r()*w,r()*h,5,1);}});},
+    stripe:function(){return sheet(256,256,function(g,w,h){g.fillStyle=RED;g.fillRect(0,0,w,h);[[.08,.07,DARK],[.18,.03,SAND],[.25,.1,INDIGO],[.4,.03,SAND],[.6,.07,DARK],[.71,.04,BRASS],[.82,.08,'#7c2817']].forEach(function(s){g.fillStyle=s[2];g.fillRect(0,s[0]*h,w,s[1]*h);});
+      g.fillStyle=SAND;for(var i=0;i<8;i++){g.beginPath();g.moveTo(i*32+3,h*.58);g.lineTo(i*32+16,h*.47);g.lineTo(i*32+29,h*.58);g.fill();}});},
+    viewDay:function(){return sheet(1280,720,function(g,w,h){var s=g.createLinearGradient(0,0,0,h*.75);s.addColorStop(0,'#6fa9d6');s.addColorStop(1,'#f3e2c4');g.fillStyle=s;g.fillRect(0,0,w,h);
+      mountains(g,w,h,[[.62,.24,'#c9a093'],[.68,.20,'#b57f68'],[.76,.16,'#9a5f49']],rnd(21));g.fillStyle='#dcb98a';g.fillRect(0,h*.78,w,h);
+      var r=rnd(8);for(var i=0;i<60;i++){g.fillStyle='rgba(120,130,80,'+(.4+r()*.4)+')';g.beginPath();g.ellipse(r()*w,h*(.8+r()*.18),6+r()*16,4+r()*7,0,0,7);g.fill();}});},
+    viewNight:function(){return sheet(1280,720,function(g,w,h){var s=g.createLinearGradient(0,0,0,h*.75);s.addColorStop(0,'#070b1e');s.addColorStop(1,'#2a2f58');g.fillStyle=s;g.fillRect(0,0,w,h);
+      var r=rnd(5);for(var i=0;i<700;i++){g.fillStyle='rgba(255,250,235,'+(.25+r()*.75)+')';g.beginPath();g.arc(r()*w,r()*h*.66,.6+r()*r()*2.6,0,7);g.fill();}
+      mountains(g,w,h,[[.62,.24,'#23264a'],[.68,.20,'#191b38'],[.76,.16,'#101128']],rnd(21));g.fillStyle='#0b0c1c';g.fillRect(0,h*.78,w,h);});},
+    niche:function(){return sheet(576,1024,function(g,w,h){var R=w/2;g.beginPath();g.moveTo(0,h);g.lineTo(0,R);g.arc(R,R,R,Math.PI,0);g.lineTo(w,h);g.closePath();g.clip();
+      var s=g.createLinearGradient(0,0,0,h);s.addColorStop(0,'#0b1130');s.addColorStop(1,'#34407a');g.fillStyle=s;g.fillRect(0,0,w,h);
+      var r=rnd(11);for(var i=0;i<260;i++){g.fillStyle='rgba(255,240,210,'+(.25+r()*.6)+')';g.beginPath();g.arc(r()*w,r()*h*.8,.7+r()*1.8,0,7);g.fill();}
+      mountains(g,w,h,[[.84,.10,'#1b2148'],[.93,.08,'#0d1128']],rnd(4));
+      var P=CASSIOPEIA.map(function(p){return[p[0]*w,p[1]*h*.75+20];});g.strokeStyle='#e0684a';g.lineWidth=5;g.lineJoin='round';g.beginPath();P.forEach(function(p,i){g[i?'lineTo':'moveTo'](p[0],p[1]);});g.stroke();
+      P.forEach(function(p){g.save();g.translate(p[0],p[1]);g.fillStyle=BRASS;[0,Math.PI/4].forEach(function(a){g.save();g.rotate(a);g.fillRect(-19,-19,38,38);g.restore();});g.fillStyle='#fff6dd';g.beginPath();g.arc(0,0,10,0,7);g.fill();g.restore();});});},
+    books:function(){return sheet(512,192,function(g,w,h){g.fillStyle='#2a1c13';g.fillRect(0,0,w,h);var r=rnd(17),x=2,c=[RED,INDIGO,'#5d7a5c',BRASS,'#efe2c8','#7a4a32','#3f5f6b','#c98f68'];
+      while(x<w-8){var b=14+r()*22,t=r()*46;g.fillStyle=c[r()*8|0];g.fillRect(x,t,b,h-t);g.fillStyle='rgba(255,240,200,.55)';g.fillRect(x+3,t+16,b-6,4);g.fillRect(x+3,h-30,b-6,3);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(x+b-2,t,2,h-t);x+=b+1;}});},
+    weave:function(){return sheet(512,256,function(g,w,h){g.clearRect(0,0,w,h);g.strokeStyle='#c69a5e';g.lineWidth=7;for(var i=-8;i<24;i++){g.beginPath();g.moveTo(i*32,0);g.lineTo(i*32+128,h);g.stroke();g.beginPath();g.moveTo(i*32+128,0);g.lineTo(i*32,h);g.stroke();}
+      g.lineWidth=5;for(i=0;i<9;i++){g.beginPath();g.moveTo(0,i*32);g.lineTo(w,i*32);g.stroke();}});},
+    board:function(){return sheet(1200,800,function(g,w,h){g.fillStyle='#f3e8d3';g.fillRect(0,0,w,h);g.strokeStyle='#8b5a3c';g.lineWidth=22;g.strokeRect(11,11,w-22,h-22);g.fillStyle='#3a261a';g.textAlign='center';
+      g.font='600 62px Georgia,serif';g.fillText('Look at a sample to choose it',w/2,118);g.font='40px Georgia,serif';
+      ['Red chair','Blue chair','Brown chair','Day','Beige wall','Green wall','Layout A or B','Evening'].forEach(function(t,i){g.fillText(t,(i%4+.5)*w/4*.96+w*.02,i<4?424:724);});});}
+  };
+  ['A','B','\u2600','\u263E'].forEach(function(t,i){ART['tag'+i]=function(){return sheet(128,128,function(g){g.fillStyle=i===3?INDIGO:i===2?'#f0c35a':'#8b5a3c';g.fillRect(0,0,128,128);g.fillStyle=i===2?'#5a3a10':'#fff3dc';g.font='bold 74px Georgia,serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,64,70);});};});
+
+  var READY={};   // drawings that are already made
+  /* paint="art: rug" puts one of the drawings above on an object */
+  AFRAME.registerComponent('paint',{
+    dependencies:['geometry','material'],
+    schema:{art:{default:''},x:{default:1},y:{default:1}},
+    init:function(){var me=this;this.el.addEventListener('loaded',function(){me.apply();});},
+    update:function(){var T=AFRAME.THREE,k=this.data.art+this.data.x+'/'+this.data.y,t=READY[k];if(t){this.texture=t;this.apply();return;}
+      t=READY[k]=new T.CanvasTexture(ART[this.data.art]());t.colorSpace=T.SRGBColorSpace;if(this.data.x!==1||this.data.y!==1){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(this.data.x,this.data.y);}t.anisotropy=8;this.texture=t;this.apply();},
+    apply:function(){var m=this.el.getObject3D('mesh');if(m&&m.material&&this.texture){m.material.map=this.texture;m.material.needsUpdate=true;}}
+  });
+  /* stay-inside: the visitor cannot walk through the walls */
+  AFRAME.registerComponent('stay-inside',{tick:function(){var p=this.el.object3D.position;p.x=Math.max(-1.8,Math.min(1.9,p.x));p.z=Math.max(-3.3,Math.min(1.4,p.z));}});
+  </script>
+</head>
+
+<body>
+  <div id="title"><h1>The Star Corner</h1><span id="status" role="status"></span></div>
+
+  <div id="vr">
+    <button id="enter">Enter VR</button>
+    <button id="headset" hidden>VR Headset</button>
+    <button id="reset" hidden>Recenter</button>
+    <button id="exit" hidden>Exit VR</button>
+  </div>
+  <div id="line" hidden></div>
+
+  <div id="design">
+    <div class="group"><button data-key="design1" onclick="design(1)">Design 1</button><button data-key="design2" onclick="design(2)">Design 2</button></div>
+    <div class="group"><button data-key="#A8322A" onclick="color('#A8322A')"><i style="background:#A8322A"></i>Red Chair</button><button data-key="#34508C" onclick="color('#34508C')"><i style="background:#34508C"></i>Blue Chair</button><button data-key="#8B5A3C" onclick="color('#8B5A3C')"><i style="background:#8B5A3C"></i>Brown Chair</button></div>
+    <div class="group"><button data-key="A" onclick="moveChair(-1.3)">Layout A</button><button data-key="B" onclick="moveChair(1.3)">Layout B</button></div>
+    <div class="group"><button data-key="#E8DCC8" onclick="wall('#E8DCC8')"><i style="background:#E8DCC8"></i>Beige Wall</button><button data-key="#8FA58A" onclick="wall('#8FA58A')"><i style="background:#8FA58A"></i>Green Wall</button></div>
+    <div class="group"><button data-key="day" onclick="light('day')">Day</button><button data-key="evening" onclick="light('evening')">Evening</button></div>
+    <div class="group"><button onclick="resetRoom()">Reset</button><button onclick="menu(false)">Hide Menu</button></div>
+  </div>
+  <button id="menu" hidden onclick="menu(true)">Show Menu</button>
+
+  <a-scene vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" background="color: #CFE0EA" shadow="type: pcfsoft" renderer="antialias: true">
+
+    <!-- MOUSE: lets the visitor click the sample board -->
+    <a-entity id="mouse" cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .pick"></a-entity>
+
+    <!-- LIGHT -->
+    <a-entity id="ambient" light="type: ambient; color: #FFF3E2; intensity: 2.05"></a-entity>
+    <a-entity id="bounce" light="type: hemisphere; color: #FFFFFF; groundColor: #C79A6B; intensity: 1.15"></a-entity>
+    <a-entity id="sun" position="-5 4 1.2" light="type: directional; color: #FFE2B4; intensity: 3.6; castShadow: true; shadowMapWidth: 2048; shadowMapHeight: 2048; shadowCameraLeft: -5; shadowCameraRight: 5; shadowCameraTop: 5; shadowCameraBottom: -5; shadowCameraNear: 0.5; shadowCameraFar: 14; shadowBias: -0.001"></a-entity>
+
+    <!-- FLOOR AND CEILING -->
+    <a-plane position="0 0 -1.1" rotation="-90 0 0" width="5" height="5.8" roughness="0.9" paint="art: floor; x: 1.6; y: 1.9"></a-plane>
+    <a-plane position="0 0.012 -2.05" rotation="-90 0 0" width="2.9" height="1.95" roughness="1" paint="art: rug"></a-plane>
+    <a-box position="0 3.05 -1.1" width="5.2" height="0.1" depth="6" color="#F2E9DA" roughness="1"></a-box>
+    <a-box position="0 2.93 -3.3" width="4.9" height="0.14" depth="0.14" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="0 2.93 -2.2" width="4.9" height="0.14" depth="0.14" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="0 2.93 -1.1" width="4.9" height="0.14" depth="0.14" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="0 2.93 0" width="4.9" height="0.14" depth="0.14" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="0 2.93 1.1" width="4.9" height="0.14" depth="0.14" color="#7A5234" roughness="0.9"></a-box>
+
+    <!-- WALLS. backWall is the one that changes color -->
+    <a-box id="backWall" position="0 1.5 -4" width="5" height="3" depth="0.1" color="#8FA58A" roughness="1"></a-box>
+    <a-box position="2.5 1.5 -1.1" width="0.1" height="3" depth="5.8" color="#EDE3D2" roughness="1"></a-box>
+    <a-box position="0 1.5 1.8" width="5" height="3" depth="0.1" color="#EDE3D2" roughness="1"></a-box>
+    <a-box position="-2.5 0.375 -2.1" width="0.1" height="0.75" depth="2" color="#EDE3D2" roughness="1"></a-box>
+    <a-box position="-2.5 2.675 -2.1" width="0.1" height="0.65" depth="2" color="#EDE3D2" roughness="1"></a-box>
+    <a-box position="-2.5 1.5 -3.55" width="0.1" height="3" depth="0.9" color="#EDE3D2" roughness="1"></a-box>
+    <a-box position="-2.5 1.5 0.35" width="0.1" height="3" depth="2.9" color="#EDE3D2" roughness="1"></a-box>
+    <a-box position="0 0.06 -3.94" width="4.9" height="0.12" depth="0.03" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="2.44 0.06 -1.1" width="0.03" height="0.12" depth="5.7" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="-2.44 0.06 0.35" width="0.03" height="0.12" depth="2.9" color="#7A5234" roughness="0.9"></a-box>
+
+    <!-- WINDOW, with the Sinai mountains outside -->
+    <a-plane id="viewOut" class="plain" position="-5.4 2 -3.2" rotation="0 90 0" width="13" height="7.3" shader="flat" paint="art: viewDay"></a-plane>
+    <a-box position="-2.47 2.38 -2.1" width="0.14" height="0.07" depth="2.1" color="#7A5234"></a-box>
+    <a-box position="-2.42 0.74 -2.1" width="0.26" height="0.05" depth="2.1" color="#7A5234"></a-box>
+    <a-box position="-2.47 1.56 -3.12" width="0.14" height="1.62" depth="0.07" color="#7A5234"></a-box>
+    <a-box position="-2.47 1.56 -1.08" width="0.14" height="1.62" depth="0.07" color="#7A5234"></a-box>
+    <a-box position="-2.49 1.56 -2.1" width="0.06" height="1.6" depth="0.05" color="#7A5234"></a-box>
+    <a-box position="-2.49 1.95 -2.1" width="0.06" height="0.04" depth="2" color="#7A5234"></a-box>
+    <a-cylinder position="-2.36 2.56 -2.1" rotation="90 0 0" radius="0.016" height="2.9" color="#C99A4A"></a-cylinder>
+    <a-entity class="curtain" position="-2.36 1.32 -3.4"></a-entity>
+    <a-entity class="curtain" position="-2.36 1.32 -0.86"></a-entity>
+
+    <a-box position="-2.43 1.6 0.45" width="0.03" height="1" depth="0.72" color="#7A5234" roughness="0.9"></a-box>
+    <a-plane position="-2.41 1.6 0.45" rotation="0 90 0" width="0.64" height="0.92" roughness="1" paint="art: stripe; x: 1; y: 2"></a-plane>
+
+    <!-- WINDOW SEAT -->
+    <a-box position="-2.2 0.2 -2.1" width="0.5" height="0.4" depth="2" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="-2.2 0.45 -2.1" width="0.5" height="0.1" depth="1.98" roughness="1" paint="art: stripe; x: 1; y: 1"></a-box>
+    <a-box position="-2.3 0.66 -2.84" rotation="0 24 -16" width="0.1" height="0.34" depth="0.34" color="#E9DCC2" roughness="1"></a-box>
+    <a-box position="-2.3 0.66 -1.42" rotation="0 -20 -16" width="0.1" height="0.34" depth="0.34" color="#2D3A5F" roughness="1"></a-box>
+
+    <!-- STAR NICHE: Cassiopeia, from my project "Threads of the Sky" -->
+    <a-plane id="niche" class="plain" position="0 1.33 -3.935" width="1.1" height="1.96" shader="flat" color="#C8C8C8" transparent="true" paint="art: niche"></a-plane>
+    <a-torus position="0 1.76 -3.93" radius="0.575" radius-tubular="0.03" arc="180" segments-tubular="40" color="#C99A4A" roughness="0.5"></a-torus>
+    <a-cylinder position="-0.575 1.05 -3.93" radius="0.03" height="1.42" color="#C99A4A" roughness="0.5"></a-cylinder>
+    <a-cylinder position="0.575 1.05 -3.93" radius="0.03" height="1.42" color="#C99A4A" roughness="0.5"></a-cylinder>
+    <a-box position="0 0.33 -3.85" width="1.4" height="0.05" depth="0.22" color="#7A5234" roughness="0.9"></a-box>
+    <a-cone position="-0.45 0.46 -3.84" radius-bottom="0.05" radius-top="0.075" height="0.2" color="#B5573A" roughness="1"></a-cone>
+    <a-sphere position="0.44 0.45 -3.84" radius="0.1" color="#E0CDAA" roughness="1"></a-sphere>
+    <a-cylinder position="0.44 0.56 -3.84" radius="0.03" height="0.09" color="#E0CDAA" roughness="1"></a-cylinder>
+    <a-entity id="nicheLight" position="0 1.7 -3.3" light="type: point; color: #FFB870; intensity: 0; decay: 2"></a-entity>
+
+    <!-- BOOKSHELF -->
+    <a-box position="2.43 1.1 -2.45" width="0.02" height="2.2" depth="1.8" color="#5E3A25" roughness="1"></a-box>
+    <a-box position="2.3 1.1 -3.35" width="0.3" height="2.2" depth="0.04" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 1.1 -1.55" width="0.3" height="2.2" depth="0.04" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 0.1 -2.45" width="0.3" height="0.04" depth="1.8" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 0.52 -2.45" width="0.3" height="0.04" depth="1.8" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 0.94 -2.45" width="0.3" height="0.04" depth="1.8" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 1.36 -2.45" width="0.3" height="0.04" depth="1.8" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 1.78 -2.45" width="0.3" height="0.04" depth="1.8" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.3 2.2 -2.45" width="0.32" height="0.04" depth="1.88" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="2.32 0.69 -2.75" width="0.2" height="0.3" depth="1.05" roughness="1" paint="art: books"></a-box>
+    <a-box position="2.32 1.11 -2.2" width="0.2" height="0.3" depth="1.2" roughness="1" paint="art: books; x: 1.1"></a-box>
+    <a-box position="2.32 1.53 -2.95" width="0.2" height="0.3" depth="0.7" roughness="1" paint="art: books; x: 0.6"></a-box>
+    <a-box position="2.32 1.95 -2.1" width="0.2" height="0.3" depth="0.95" roughness="1" paint="art: books; x: 0.9"></a-box>
+    <a-box position="2.3 0.27 -2.9" width="0.26" height="0.28" depth="0.7" color="#B98D54" roughness="1"></a-box>
+    <a-box position="2.3 0.27 -2" width="0.26" height="0.28" depth="0.7" color="#B98D54" roughness="1"></a-box>
+    <a-sphere position="2.28 0.65 -1.85" radius="0.11" color="#B5573A" roughness="1"></a-sphere>
+    <a-cone position="2.28 1.08 -3.05" radius-bottom="0.08" radius-top="0.04" height="0.24" color="#5D7A5C" roughness="1"></a-cone>
+    <a-cone position="2.28 1.48 -2.1" radius-bottom="0.09" radius-top="0.045" height="0.2" color="#E0CDAA" roughness="1"></a-cone>
+    <a-sphere position="2.28 1.46 -1.8" radius="0.08" color="#5D7A5C" roughness="1"></a-sphere>
+    <a-sphere position="2.28 1.9 -2.95" radius="0.1" color="#C99A4A" roughness="0.6"></a-sphere>
+
+    <!-- PLANT -->
+    <a-entity id="plant" position="-2.05 0 -3.6"><a-cone position="0 0.17 0" radius-bottom="0.12" radius-top="0.18" height="0.34" color="#B5573A" roughness="1"></a-cone></a-entity>
+
+    <!-- WOVEN PENDANT -->
+    <a-cylinder position="0 2.76 -1.1" radius="0.006" height="0.3" color="#2A1C13"></a-cylinder>
+    <a-sphere position="0 2.38 -1.1" radius="0.25" side="double" transparent="true" roughness="1" paint="art: weave; x: 2"></a-sphere>
+    <a-sphere id="bulb" class="plain" position="0 2.38 -1.1" radius="0.07" shader="flat" color="#FFF1D6"></a-sphere>
+    <a-entity id="pendantLight" position="0 2.2 -1.1" light="type: point; color: #FFC98A; intensity: 0; decay: 2"></a-entity>
+
+    <!-- DOOR AND PICTURE, behind you -->
+    <a-box position="1.3 1.06 1.73" width="0.95" height="2.12" depth="0.05" color="#8B6240" roughness="0.9"></a-box>
+    <a-box position="1.3 1.5 1.7" width="0.66" height="0.9" depth="0.02" color="#7A5234" roughness="0.9"></a-box>
+    <a-box position="1.3 0.5 1.7" width="0.66" height="0.6" depth="0.02" color="#7A5234" roughness="0.9"></a-box>
+    <a-sphere position="0.92 1.03 1.67" radius="0.035" color="#C99A4A" roughness="0.5"></a-sphere>
+    <a-box position="-0.9 1.6 1.73" width="1.5" height="1.04" depth="0.04" color="#7A5234" roughness="0.9"></a-box>
+    <a-plane position="-0.9 1.6 1.7" rotation="0 180 0" width="1.4" height="0.94" roughness="1" paint="art: rug"></a-plane>
+
+    <!-- SIDE TABLE with a cup and a book -->
+    <a-entity id="table" position="0.8 0 -2">
+      <a-cylinder position="0 0.5 0" radius="0.24" height="0.035" color="#8B6240" roughness="0.8"></a-cylinder>
+      <a-cylinder position="0 0.25 0" radius="0.02" height="0.48" color="#C99A4A" roughness="0.5"></a-cylinder>
+      <a-cylinder position="0 0.03 0" radius="0.15" height="0.025" color="#C99A4A" roughness="0.5"></a-cylinder>
+      <a-cone position="0.08 0.56 0.06" radius-bottom="0.03" radius-top="0.042" height="0.08" color="#F2E9DA" roughness="0.7"></a-cone>
+      <a-box position="-0.07 0.535 -0.03" rotation="0 24 0" width="0.15" height="0.03" depth="0.21" color="#2D3A5F" roughness="1"></a-box>
+    </a-entity>
+
+    <!-- FLOOR LAMP -->
+    <a-entity id="lamp" position="-0.85 0 -2.8">
+      <a-cylinder position="0 0.03 0" radius="0.15" height="0.025" color="#C99A4A" roughness="0.5"></a-cylinder>
+      <a-cylinder position="0 0.8 0" radius="0.013" height="1.55" color="#C99A4A" roughness="0.5"></a-cylinder>
+      <a-cone id="shadeDay" position="0 1.62 0" radius-bottom="0.23" radius-top="0.15" height="0.28" open-ended="true" side="double" color="#F0E3C8" roughness="1"></a-cone>
+      <a-cone id="shadeNight" class="plain" visible="false" position="0 1.62 0" radius-bottom="0.23" radius-top="0.15" height="0.28" open-ended="true" side="double" shader="flat" color="#FFD59A"></a-cone>
+      <a-entity id="lampLight" position="0 1.5 0.12" light="type: point; color: #FFBE7A; intensity: 0; decay: 2"></a-entity>
+    </a-entity>
+
+    <!-- THE ARMCHAIR. All the parts with class chairColor change color together -->
+    <a-entity id="chair" position="0 0 -2" rotation="0 0 0">
+      <a-box class="chairColor" position="0 0.23 0" width="0.84" height="0.14" depth="0.8" color="#8B5A3C" roughness="0.85"></a-box>
+      <a-box class="chairColor" position="0 0.37 0.04" width="0.57" height="0.15" depth="0.68" color="#8B5A3C" roughness="0.85"></a-box>
+      <a-cylinder class="chairColor" position="0 0.37 0.38" rotation="0 0 90" radius="0.075" height="0.57" color="#8B5A3C" roughness="0.85"></a-cylinder>
+      <a-entity position="0 0.38 -0.33" rotation="-11 0 0">
+        <a-box class="chairColor" position="0 0.3 0" width="0.62" height="0.62" depth="0.16" color="#8B5A3C" roughness="0.85"></a-box>
+        <a-cylinder class="chairColor" position="0 0.61 0" rotation="0 0 90" radius="0.08" height="0.62" color="#8B5A3C" roughness="0.85"></a-cylinder>
+      </a-entity>
+      <a-box class="chairColor" position="-0.36 0.4 0.01" width="0.13" height="0.34" depth="0.78" color="#8B5A3C" roughness="0.85"></a-box>
+      <a-box class="chairColor" position="0.36 0.4 0.01" width="0.13" height="0.34" depth="0.78" color="#8B5A3C" roughness="0.85"></a-box>
+      <a-cylinder class="chairColor" position="-0.36 0.57 0.01" rotation="90 0 0" radius="0.075" height="0.8" color="#8B5A3C" roughness="0.85"></a-cylinder>
+      <a-cylinder class="chairColor" position="0.36 0.57 0.01" rotation="90 0 0" radius="0.075" height="0.8" color="#8B5A3C" roughness="0.85"></a-cylinder>
+      <a-box position="0.06 0.6 -0.13" rotation="-20 0 10" width="0.36" height="0.34" depth="0.1" roughness="1" paint="art: stripe"></a-box>
+      <a-cone position="-0.34 0.08 0.32" radius-bottom="0.016" radius-top="0.03" height="0.16" color="#5E3A25"></a-cone>
+      <a-cone position="0.34 0.08 0.32" radius-bottom="0.016" radius-top="0.03" height="0.16" color="#5E3A25"></a-cone>
+      <a-cone position="-0.34 0.08 -0.32" radius-bottom="0.016" radius-top="0.03" height="0.16" color="#5E3A25"></a-cone>
+      <a-cone position="0.34 0.08 -0.32" radius-bottom="0.016" radius-top="0.03" height="0.16" color="#5E3A25"></a-cone>
+    </a-entity>
+
+    <!-- SAMPLE BOARD on the right wall: click it, or look at it in VR -->
+    <a-entity position="2.43 1.55 -0.3" rotation="0 -90 0">
+      <a-plane width="1.5" height="1" roughness="1" paint="art: board"></a-plane>
+      <a-circle class="pick plain" data-do="red" position="-0.54 0.13 0.012" radius="0.115" shader="flat" color="#A8322A"></a-circle>
+      <a-circle class="pick plain" data-do="blue" position="-0.18 0.13 0.012" radius="0.115" shader="flat" color="#34508C"></a-circle>
+      <a-circle class="pick plain" data-do="brown" position="0.18 0.13 0.012" radius="0.115" shader="flat" color="#8B5A3C"></a-circle>
+      <a-circle class="pick plain" data-do="day" position="0.54 0.13 0.012" radius="0.115" shader="flat" paint="art: tag2"></a-circle>
+      <a-circle class="pick plain" data-do="beige" position="-0.54 -0.245 0.012" radius="0.115" shader="flat" color="#D9C6A4"></a-circle>
+      <a-circle class="pick plain" data-do="green" position="-0.18 -0.245 0.012" radius="0.115" shader="flat" color="#8FA58A"></a-circle>
+      <a-circle class="pick plain" data-do="A" position="0.18 -0.245 0.012" radius="0.115" shader="flat" paint="art: tag0"></a-circle>
+      <a-circle class="pick plain" data-do="evening" position="0.54 -0.245 0.012" radius="0.115" shader="flat" paint="art: tag3"></a-circle>
+    </a-entity>
+
+    <!-- CAMERA: the visitor's eyes, 1.6 m high. The small ring is used only in VR -->
+    <a-camera id="view" position="0 1.6 0.7" look-controls="magicWindowTrackingEnabled: false" wasd-controls="acceleration: 18" stay-inside>
+      <a-entity id="gaze" visible="false" position="0 0 -1" geometry="primitive: ring; radiusInner: 0.012; radiusOuter: 0.02" material="color: #FFE9B8; shader: flat"
+                cursor="fuse: true; fuseTimeout: 1600" raycaster="objects: .pick; far: 6; enabled: false"
+                animation__fill="property: scale; startEvents: fusing; from: 1 1 1; to: 0.25 0.25 0.25; dur: 1600; easing: linear"
+                animation__back="property: scale; startEvents: mouseleave, click; to: 1 1 1; dur: 200"></a-entity>
+    </a-camera>
+  </a-scene>
+
+<script>
+const $=s=>document.querySelector(s), all=s=>document.querySelectorAll(s);
+
+/* ---------- 1. DESIGN BUTTONS: each one changes a property of an object ---------- */
+const now={chair:'',wall:'',layout:'',light:''};
+function mark(){all('#design [data-key]').forEach(b=>b.setAttribute('aria-pressed',[now.chair,now.wall,now.layout,now.light].includes(b.dataset.key)));
+  const is=(c,w,l,t)=>now.chair===c&&now.wall===w&&now.layout===l&&now.light===t;
+  $('[data-key=design1]').setAttribute('aria-pressed',is('#8B5A3C','#8FA58A','A','day'));$('[data-key=design2]').setAttribute('aria-pressed',is('#34508C','#E8DCC8','B','evening'));}
+function color(c){all('.chairColor').forEach(e=>e.setAttribute('color',c));now.chair=c;mark();}
+function wall(c){$('#backWall').setAttribute('color',c);now.wall=c;mark();}
+function moveChair(x){                                    // the table and the lamp follow the chair
+  const side=x<0?1:x>0?-1:0;
+  glide('#chair',{x:x,y:0,z:-2},-x*20);
+  glide('#table',{x:side?x+side*0.8:0.8,y:0,z:-1.95},0);
+  glide('#lamp',{x:side?x+side*0.72:-0.85,y:0,z:-2.85},0);
+  now.layout=x<0?'A':x>0?'B':'';mark();
+}
+function glide(id,to,turn){
+  const e=$(id),end={x:0,y:turn,z:0};
+  e.setAttribute('animation__move',{property:'position',to:`${to.x} ${to.y} ${to.z}`,dur:900,easing:'easeInOutQuad'});
+  e.setAttribute('animation__turn',{property:'rotation',to:`0 ${turn} 0`,dur:900,easing:'easeInOutQuad'});
+  clearTimeout(e.done);e.done=setTimeout(()=>{e.setAttribute('position',to);e.setAttribute('rotation',end);},1000);
+  freshShadows();
+}
+function light(mode){
+  const day=mode==='day', set=(id,p,v)=>$(id).setAttribute('light',p,v);
+  set('#ambient','intensity',day?2.05:0.5);     set('#ambient','color',day?'#FFF3E2':'#B4BCE4');
+  set('#bounce','intensity',day?1.15:0.3);      set('#sun','intensity',day?3.6:0.35);  set('#sun','color',day?'#FFE2B4':'#8FA6E6');
+  set('#lampLight','intensity',day?0:4.2);      set('#pendantLight','intensity',day?0:3.2);  set('#nicheLight','intensity',day?0:1.3);
+  $('#viewOut').setAttribute('paint','art',day?'viewDay':'viewNight');
+  $('#niche').setAttribute('color',day?'#C8C8C8':'#FFFFFF');
+  $('#shadeDay').setAttribute('visible',day);   $('#shadeNight').setAttribute('visible',!day);
+  $('#bulb').setAttribute('color',day?'#FFF1D6':'#FFDDA0');
+  now.light=mode;mark();freshShadows();
+}
+function design(n){                                       // my two alternatives
+  if(n===1){color('#8B5A3C');wall('#8FA58A');moveChair(-1.3);light('day');}       // morning reading by the window
+  else     {color('#34508C');wall('#E8DCC8');moveChair(1.3);light('evening');}    // quiet evening by the books
+}
+function menu(on){$('#design').hidden=!on;$('#menu').hidden=on;}   // hide the buttons for a clean screenshot
+function resetRoom(){color('#8B5A3C');wall('#8FA58A');moveChair(0);light('day');}
+
+/* ---------- 2. SMALL DETAILS made with a loop ---------- */
+function add(parent,tag,a){const e=document.createElement(tag);for(const k in a)e.setAttribute(k,a[k]);parent.appendChild(e);return e;}
+all('.curtain').forEach(c=>{for(let i=0;i<7;i++)add(c,'a-cylinder',{position:`${i%2?0.03:-0.02} 0 ${(i-3)*0.07}`,radius:0.045,height:2.42,color:i%2?'#F4EBDA':'#EADFC9',roughness:1});});
+[[0,8,.78],[50,20,.74],[100,26,.62],[150,16,.8],[200,24,.66],[250,18,.76],[300,30,.6],[335,10,.86],[25,38,.5],[125,40,.48],[225,42,.5]].forEach(p=>{
+  const s=add($('#plant'),'a-entity',{position:'0 0.32 0',rotation:`0 ${p[0]} ${p[1]}`});
+  add(s,'a-cylinder',{position:`0 ${p[2]*.3} 0`,radius:0.007,height:p[2]*.6,color:'#5D7A3C'});
+  add(s,'a-sphere',{position:`0 ${p[2]*.78} 0`,scale:'0.085 0.26 0.02',radius:1,color:p[0]%100?'#4F7A48':'#6B9358',roughness:1,'segments-width':12,'segments-height':10});
+});
+
+/* the sample board */
+const DO={red:()=>color('#A8322A'),blue:()=>color('#34508C'),brown:()=>color('#8B5A3C'),beige:()=>wall('#E8DCC8'),green:()=>wall('#8FA58A'),A:()=>moveChair(now.layout==='A'?1.3:-1.3),day:()=>light('day'),evening:()=>light('evening')};
+all('.pick').forEach(e=>e.addEventListener('click',()=>{const f=DO[e.dataset.do];if(f)f();}));
+
+/* ---------- 3. VR ---------- */
+const scene=$('a-scene'), view=$('#view'), enter=$('#enter'), exit=$('#exit'), reset=$('#reset'), headset=$('#headset'), status=$('#status');
+let shadowTimer=0;
+function freshShadows(){                                   // draw the shadows again only when something moves (faster on phones)
+  const r=scene.renderer;if(!r||!r.shadowMap)return;
+  r.shadowMap.autoUpdate=true;clearTimeout(shadowTimer);shadowTimer=setTimeout(()=>{r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;},1500);
+}
+function say(t,quiet){status.textContent=t;status.classList.toggle('quiet',false);if(quiet)setTimeout(()=>status.classList.add('quiet'),2500);}
+function gaze(on){$('#gaze').setAttribute('visible',on);$('#gaze').setAttribute('raycaster','enabled',on);$('#mouse').setAttribute('raycaster','enabled',!on);}
+
+scene.addEventListener('loaded',()=>{
+  all('a-scene a-box,a-scene a-cylinder,a-scene a-cone,a-scene a-sphere,a-scene a-torus,a-scene a-plane').forEach(e=>{if(!e.classList.contains('plain'))e.setAttribute('shadow','cast: true; receive: true');});
+  resetRoom();say(matchMedia('(pointer: coarse)').matches?'Drag to look around.':'Drag to look around. Use W, A, S, D to walk.');
+  const T=AFRAME.THREE, renderer=scene.renderer, stereo=new T.StereoCamera();
+  stereo.eyeSep=0.064;                                     // 64 mm, the average distance between two eyes
+  stereo.aspect=0.5;                                       // each eye uses half of the screen
+  const original=renderer.render.bind(renderer), size=new T.Vector2();
+  let active=false, raw=null, offset=null, startYaw=0, noSensor=0, awake=null;
+  const euler=new T.Euler(), q=new T.Quaternion(), turn=new T.Quaternion(), z=new T.Vector3(0,0,1), up=new T.Vector3(0,1,0), f=new T.Vector3(), fix=new T.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5));
+  const rad=T.MathUtils.degToRad;
+  const yawOf=k=>{f.set(0,0,-1).applyQuaternion(k);return Math.atan2(-f.x,-f.z);};    // the direction we face, left or right
+
+  // Phone rotation (alpha, beta, gamma) becomes camera rotation.
+  function orientation(e){
+    if(e.alpha==null||e.beta==null||e.gamma==null)return;
+    const angle=screen.orientation?.angle ?? window.orientation ?? 0;
+    euler.set(rad(e.beta),rad(e.alpha),-rad(e.gamma),'YXZ');
+    raw=new T.Quaternion().setFromEuler(euler).multiply(fix).multiply(q.setFromAxisAngle(z,-rad(angle)));
+    if(offset===null){offset=startYaw-yawOf(raw);clearTimeout(noSensor);controls(false);say('Tracking active. Look at the board on the right wall.',true);}
+    view.object3D.quaternion.copy(turn.setFromAxisAngle(up,offset)).multiply(raw);
+  }
+  function controls(on){view.setAttribute('look-controls','enabled',on);view.setAttribute('wasd-controls','enabled',on);}
+
+  // Render the same scene from two separated eye cameras.
+  renderer.render=function(world,camera){
+    if(!active||camera!==scene.camera)return original(world,camera);
+    camera.updateMatrixWorld(true);stereo.update(camera);
+    renderer.getSize(size);const w=Math.floor(size.x/2), h=size.y;
+    renderer.setScissorTest(true);
+    renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);original(world,stereo.cameraL);
+    renderer.setViewport(w,0,size.x-w,h);renderer.setScissor(w,0,size.x-w,h);original(world,stereo.cameraR);
+    renderer.setScissorTest(false);renderer.setViewport(0,0,size.x,h);
+  };
+
+  enter.onclick=async()=>{
+    if(!window.isSecureContext){say('Use HTTPS for sensors');return;}
+    if(!window.DeviceOrientationEvent){say('Orientation unavailable');return;}
+    try{if(typeof DeviceOrientationEvent.requestPermission==='function'&&await DeviceOrientationEvent.requestPermission()!=='granted'){say('Permission denied. Allow motion access and try again.');return;}}
+    catch(e){say('Sensor permission failed');return;}
+    try{await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('landscape');}catch(e){}   // iPhone does not allow this, so we just continue
+    try{awake=await navigator.wakeLock?.request('screen');}catch(e){}
+    startYaw=yawOf(view.object3D.quaternion);offset=null;raw=null;active=true;
+    show(true);gaze(true);controls(false);say('Waiting for sensor data. Hold the phone horizontally.');
+    window.addEventListener('deviceorientation',orientation);
+    noSensor=setTimeout(()=>{if(active&&offset===null){controls(true);say('No motion sensor here. Split view only: drag to look.');}},3000);
+  };
+  function show(vr){document.body.classList.toggle('vr',vr);menu(true);$('#design').hidden=vr;enter.hidden=vr;headset.hidden=vr||!headset.ok;exit.hidden=!vr;reset.hidden=!vr;$('#line').hidden=!vr;}
+  reset.onclick=()=>{if(raw){offset=-yawOf(raw);say('View recentered',true);}};
+  exit.onclick=()=>{
+    active=false;clearTimeout(noSensor);window.removeEventListener('deviceorientation',orientation);
+    view.object3D.quaternion.copy(turn.setFromAxisAngle(up,0));controls(true);gaze(false);show(false);say('Normal view');
+    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    if(awake){awake.release().catch(()=>{});awake=null;}
+  };
+
+  // A real headset (for example Meta Quest) gets its own button.
+  navigator.xr?.isSessionSupported?.('immersive-vr').then(ok=>{headset.ok=ok;headset.hidden=!ok||active;}).catch(()=>{});
+  headset.onclick=()=>scene.enterVR();
+  scene.addEventListener('enter-vr',()=>gaze(true));
+  scene.addEventListener('exit-vr',()=>gaze(false));
+});
+</script>
+</body>
+</html>
